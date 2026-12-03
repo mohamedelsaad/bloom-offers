@@ -1,0 +1,6 @@
+# Minimal Supabase CLI config for this project.
+project_id = "bloom-promo-manager"
+
+[functions.send-reminders]
+# The function checks its own auth (cron secret or a signed-in user's token).
+verify_jwt = false
