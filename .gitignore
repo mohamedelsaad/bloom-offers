@@ -1,0 +1,30 @@
+# dependencies and build output
+node_modules/
+dist/
+coverage/
+*.local
+.env
+.env.*
+!.env.example
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Real business data: sample sheets, SKU lists, photos. Never commit these.
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.jpg
+*.jpeg
+*.png
+!public/*.png
+uploads/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tsbuildinfo

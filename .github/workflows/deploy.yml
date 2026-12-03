@@ -29,10 +29,15 @@ jobs:
         run: npm test
       - name: Build
         env:
-          VITE_SUPABASE_URL: ${{ https://axrchperaxkmaycqfewn.supabase.co }}
-          VITE_SUPABASE_ANON_KEY: ${{ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF4cmNocGVyYXhrbWF5Y3FmZXduIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyOTI3NzYsImV4cCI6MjExMTg2ODc3Nn0.Ogo9_p6oLgD2p-Hshdj3BGE9fAYkv59ceOrZ0Lp1SHc }}
-          VITE_USERNAME_DOMAIN: ${{ vars.VITE_USERNAME_DOMAIN }}
-        run: npm run build
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_USERNAME_DOMAIN: bloompharmacy.com
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Add the repository secrets VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

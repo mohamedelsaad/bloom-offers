@@ -179,10 +179,11 @@ out of Git, so your promo sheets and keys are never pushed.
    ```
 
 3. On GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-4. **Settings → Secrets and variables → Actions → Variables → New repository variable**, add:
+4. **Settings → Secrets and variables → Actions → Secrets → New repository secret**, add:
    - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_USERNAME_DOMAIN` (e.g. `bloompharmacy.com`)
+   - `VITE_SUPABASE_ANON_KEY` (the anon/publishable key, never service_role)
+
+   The username domain (`bloompharmacy.com`) is set directly in `deploy.yml`.
 5. **Actions** tab → *Deploy to GitHub Pages* → **Run workflow** (it also runs on every push to `main`). It runs the tests, builds and publishes. Your app is at `https://<you>.github.io/bloom-promo-manager/`.
 6. In Supabase **Authentication → URL Configuration**, set **Site URL** to that address.
 7. In the app, **Settings → Email reminders → App link used in emails**: the same address.
