@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, UploadCloud } from 'lucide-react';
 import { ChannelBadge, FieldChanges, FlagList } from '../components/badges';
 import { PageHeader } from '../components/Layout';
+import { VersionManager } from '../components/VersionManager';
 import { Badge, Button, Card, Empty, ErrorBox, Spinner, Stat, Tabs, useToast } from '../components/ui';
 import { getCampaignByMonth, ingestVersion, listOffers, loadDiffBase, uploadOriginalFile } from '../data/api';
 import { buildIngestPayload } from '../data/payload';
@@ -151,6 +152,7 @@ export function Upload() {
         </label>
       )}
       {parseError && <div className="mt-4"><ErrorBox error={parseError} /></div>}
+      {!loaded && <VersionManager />}
 
       {loaded && parsed && (
         <div className="space-y-4">

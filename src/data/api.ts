@@ -136,6 +136,26 @@ export async function downloadOriginalFile(path: string): Promise<Blob> {
   return data;
 }
 
+/** Remove original Excel files after a delete. A failure here never undoes the delete. */
+async function removeStoredFiles(paths: string[] | null): Promise<void> {
+  const list = (paths ?? []).filter(Boolean);
+  if (!list.length) return;
+  const { error } = await supabase.storage.from(STORAGE_BUCKET).remove(list);
+  if (error) console.warn('Original file(s) not removed:', error.message);
+}
+
+/** Delete a whole month: versions, offers, revisions, diffs and Shopify ticks (SKU lists are kept). */
+export async function deleteCampaign(campaignId: string): Promise<void> {
+  const paths = check(await supabase.rpc('delete_campaign', { p_campaign: campaignId })) as unknown as string[] | null;
+  await removeStoredFiles(paths);
+}
+
+/** Delete the newest version of a month; offers roll back to the previous version. */
+export async function deleteLatestVersion(versionId: string): Promise<void> {
+  const paths = check(await supabase.rpc('delete_latest_version', { p_version: versionId })) as unknown as string[] | null;
+  await removeStoredFiles(paths);
+}
+
 export async function ingestVersion(payload: unknown): Promise<string> {
   return check(await supabase.rpc('ingest_version', { p: payload })) as unknown as string;
 }

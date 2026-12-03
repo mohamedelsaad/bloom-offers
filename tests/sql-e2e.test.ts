@@ -63,6 +63,7 @@ describe.runIf(enabled)('SQL ingest round trip', () => {
     expect(sql(`select needs_update::text from offer_overview where offer_id = '${shaan}'`)).toBe('false');
 
     ingest(NOV(7), '2026-11-19', 'V.7');
+    const beforeV8 = snapshot();
     ingest(NOV(8), '2026-11-22', 'V.8');
     expect(sql(`select count(*) from offers where status = 'active'`)).toBe('187');
     expect(sql(`select count(*) from offers where status = 'expired_dropped'`)).toBe('16');
@@ -72,5 +73,42 @@ describe.runIf(enabled)('SQL ingest round trip', () => {
 
     // Uploading the same file twice is refused.
     expect(() => ingest(NOV(8), '2026-11-22', 'V.8')).toThrow();
+
+    // Deleting needs a signed-in user.
+    const v8 = sql(`select id from sheet_versions where label = 'V.8'`);
+    const v7 = sql(`select id from sheet_versions where label = 'V.7'`);
+    expect(() => sql(`select delete_latest_version('${v8}')`)).toThrow(/Not signed in/);
+    sql(`create or replace function auth.uid() returns uuid language sql as $$ select '00000000-0000-0000-0000-000000000001'::uuid $$`);
+
+    // Only the newest version can be deleted.
+    expect(() => sql(`select delete_latest_version('${v7}')`)).toThrow(/newest version/);
+
+    // Deleting V.8 puts every offer back exactly as V.7 left it.
+    sql(`select delete_latest_version('${v8}')`);
+    expect(snapshot()).toBe(beforeV8);
+    expect(sql(`select count(*) from sheet_versions`)).toBe('3');
+    expect(sql(`select count(*) from offer_revisions r left join sheet_versions v on v.id = r.version_id where v.id is null`)).toBe('0');
+
+    // V.8 can be uploaded again afterwards and gives the same result.
+    ingest(NOV(8), '2026-11-22', 'V.8');
+    expect(sql(`select count(*) from offers where status = 'expired_dropped'`)).toBe('16');
+
+    // Deleting the month removes everything for it.
+    const camp = sql(`select id from campaigns where month = '2026-11-01'`);
+    sql(`select delete_campaign('${camp}')`);
+    for (const t of ['campaigns', 'sheet_versions', 'offers', 'offer_revisions', 'diff_items', 'shopify_execution', 'execution_events']) {
+      expect(sql(`select count(*) from ${t}`)).toBe('0');
+    }
+    sql(`create or replace function auth.uid() returns uuid language sql as $$ select null::uuid $$`);
   });
 });
+
+/** Everything that defines the visible state of offers and Shopify ticks. */
+function snapshot(): string {
+  return sql(`select md5(coalesce(string_agg(x, '|' order by x), '')) from (
+    select concat_ws(',', o.id, o.status, o.current_revision_id, o.last_version_id, o.status_changed_version_id,
+                     o.brand, o.scope, o.identity_key, o.channel_code, s.is_done, s.done_revision_id) x
+    from offers o left join shopify_execution s on s.offer_id = o.id
+    union all select concat_ws(',', 'ev', offer_id, event, payload::text) from execution_events
+  ) t`);
+}

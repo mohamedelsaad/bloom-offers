@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type DragEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, GitCompare, Link2, Plus, Save, Scale, Upload as UploadIcon, X } from 'lucide-react';
@@ -12,7 +12,7 @@ import {
   renameSkuList, saveReconciliation, unlinkSkuList,
 } from '../data/api';
 import type { OfferRow, SkuList, SkuListVersion } from '../data/types';
-import { diffSkuLists, reconcileCollection, type ParsedSkuSheet, type ReconcileResult, type SkuItem, type SkuListKind } from '../domain/sku';
+import { detectIncludedExcluded, diffSkuLists, reconcileCollection, type ParsedSkuSheet, type ReconcileResult, type SkuItem, type SkuListKind } from '../domain/sku';
 import { fmtDateTime, fmtRange } from '../lib/dates';
 import { downloadCsv } from '../lib/files';
 import { useMonth } from '../lib/month';
@@ -36,13 +36,43 @@ function latestVersion(l: { versions: SkuListVersion[] }): SkuListVersion | unde
 export function SkuLists() {
   const q = useQuery({ queryKey: ['sku-lists'], queryFn: listSkuLists });
   const [creating, setCreating] = useState(false);
+  const [droppedFile, setDroppedFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [dropError, setDropError] = useState<string | null>(null);
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    const f = e.dataTransfer.files?.[0];
+    if (!f) return;
+    if (!/\.(xlsx|xls|csv)$/i.test(f.name)) {
+      setDropError(`"${f.name}" is not an Excel or CSV file.`);
+      return;
+    }
+    setDropError(null);
+    setDroppedFile(f);
+    setCreating(true);
+  };
+
   return (
     <>
       <PageHeader
         title="SKU lists"
         subtitle="Included / Excluded SKU lists linked to offers, list version diffs and Shopify collection reconciliation."
-        actions={<Button variant="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" />New list</Button>}
+        actions={<Button variant="primary" onClick={() => { setDroppedFile(null); setCreating(true); }}><Plus className="h-4 w-4" />New list</Button>}
       />
+      <label
+        data-testid="sku-page-dropzone"
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        className={`mb-4 flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-4 text-center text-sm transition ${dragging ? 'border-bloom-500 bg-bloom-50' : 'border-slate-300 bg-white text-slate-600 hover:border-bloom-300'}`}
+      >
+        <UploadIcon className="h-5 w-5 text-bloom-600" />
+        <span>{dragging ? 'Drop the file here' : 'Drop an SKU workbook here or click to choose. A file with INCLUDED and EXCLUDED tabs imports both lists in one click.'}</span>
+        <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setDroppedFile(f); setCreating(true); } e.target.value = ''; }} />
+      </label>
+      {dropError && <p className="mb-4 text-sm text-red-700">{dropError}</p>}
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : !q.data?.length ? (
         <Empty title="No SKU lists yet.">Upload a file such as "Bloom Nov-2026 Promo Wave.xlsx": every INCLUDED / EXCLUDED sheet becomes a list.</Empty>
       ) : (
@@ -67,32 +97,50 @@ export function SkuLists() {
           </table>
         </Card>
       )}
-      <NewListModal open={creating} onClose={() => setCreating(false)} />
+      {creating && <NewListModal open initialFile={droppedFile} onClose={() => { setCreating(false); setDroppedFile(null); }} />}
     </>
   );
 }
 
-function NewListModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+type SheetPlan = { include: boolean; kind: SkuListKind; target: string }; // target: 'new' or an existing list id
+
+function NewListModal({ open, onClose, initialFile }: { open: boolean; onClose: () => void; initialFile?: File | null }) {
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
   const { campaign } = useMonth();
+  const listsQ = useQuery({ queryKey: ['sku-lists'], queryFn: listSkuLists, enabled: open });
+  const existing = (listsQ.data ?? []) as ListWithMeta[];
   const [name, setName] = useState('');
   const [kind, setKind] = useState<SkuListKind>('excluded');
   const [input, setInput] = useState<SkuInputResult | null>(null);
   const [sheets, setSheets] = useState<{ sheets: ParsedSkuSheet[]; fileName: string } | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [plan, setPlan] = useState<Record<string, SheetPlan>>({});
 
   const multi = sheets && sheets.sheets.length > 1;
+  const pair = multi ? detectIncludedExcluded(sheets!.sheets) : null;
+  const baseName = (fileName: string) => name.trim() || fileName.replace(/\.\w+$/, '');
+  const listName = (s: ParsedSkuSheet) => `${baseName(sheets!.fileName)} – ${s.sheetName}`;
+  const chosen = multi ? sheets!.sheets.filter((s) => plan[s.sheetName]?.include) : [];
+
+  // Default target per sheet: a list of the same type and name gets a new version, otherwise a new list is created.
+  const defaultPlan = (all: ParsedSkuSheet[], fileName: string, lists: ListWithMeta[]): Record<string, SheetPlan> =>
+    Object.fromEntries(all.map((s) => {
+      const k = s.kindGuess ?? 'excluded';
+      const nm = `${name.trim() || fileName.replace(/\.\w+$/, '')} – ${s.sheetName}`;
+      const match = lists.find((l) => l.kind === k && l.name.trim().toLowerCase() === nm.toLowerCase());
+      return [s.sheetName, { include: s.items.length > 0, kind: k, target: match?.id ?? 'new' }];
+    }));
+
   const create = useMutation({
     mutationFn: async () => {
       if (multi) {
         const ids: string[] = [];
-        for (const s of sheets!.sheets) {
-          if (!selected.has(s.sheetName)) continue;
-          const list = await createSkuList(`${name || sheets!.fileName.replace(/\.\w+$/, '')} – ${s.sheetName}`, s.kindGuess ?? 'excluded', campaign?.id ?? null);
-          await addSkuListVersion(list.id, s.source === 'shopify' ? 'shopify_csv' : 'xlsx', sheets!.fileName, s.items);
-          ids.push(list.id);
+        for (const s of chosen) {
+          const p = plan[s.sheetName];
+          const listId = p.target !== 'new' ? p.target : (await createSkuList(listName(s), p.kind, campaign?.id ?? null)).id;
+          await addSkuListVersion(listId, s.source === 'shopify' ? 'shopify_csv' : 'xlsx', sheets!.fileName, s.items);
+          ids.push(listId);
         }
         return ids;
       }
@@ -103,19 +151,31 @@ function NewListModal({ open, onClose }: { open: boolean; onClose: () => void })
     },
     onSuccess: (ids) => {
       qc.invalidateQueries({ queryKey: ['sku-lists'] });
-      toast(`${ids.length} list(s) created`);
+      qc.invalidateQueries({ queryKey: ['offers'] });
+      const updated = multi ? chosen.filter((s) => plan[s.sheetName].target !== 'new').length : 0;
+      toast(multi ? `${ids.length - updated} list(s) created, ${updated} updated with a new version` : '1 list created');
       onClose();
       if (ids.length === 1) navigate(`/skus/${ids[0]}`);
     },
     onError: (e) => toast(errorMessage(e), 'error'),
   });
 
+  const setSheetPlan = (sheet: string, patch: Partial<SheetPlan>) => setPlan((p) => ({ ...p, [sheet]: { ...p[sheet], ...patch } }));
+  const pairChosen = pair && plan[pair.included.sheetName]?.include && plan[pair.excluded.sheetName]?.include;
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="New SKU list"
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={create.isPending} disabled={multi ? selected.size === 0 : !input} onClick={() => create.mutate()}>Create</Button></>}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" loading={create.isPending} disabled={multi ? chosen.length === 0 : !input} onClick={() => create.mutate()} data-testid="sku-create">
+            {multi ? (pairChosen && chosen.length === 2 ? 'Import both lists' : `Import ${chosen.length} list(s)`) : 'Create'}
+          </Button>
+        </>
+      }
     >
       <div className="space-y-3">
         <div>
@@ -132,31 +192,53 @@ function NewListModal({ open, onClose }: { open: boolean; onClose: () => void })
         )}
         <SkuInput
           allowMultiSheet
+          initialFile={initialFile}
           onReady={setInput}
           onSheets={(s, f) => {
             setSheets({ sheets: s, fileName: f });
-            setSelected(new Set(s.map((x) => x.sheetName)));
+            setPlan(defaultPlan(s, f, existing));
             if (s.length === 1 && s[0].kindGuess) setKind(s[0].kindGuess);
           }}
         />
+        {multi && pair && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="pair-detected">
+            <strong>INCLUDED and EXCLUDED tabs detected.</strong> "{pair.included.sheetName}" ({pair.included.items.length} SKUs) and
+            "{pair.excluded.sheetName}" ({pair.excluded.items.length} SKUs) are imported together in one click.
+          </div>
+        )}
         {multi && (
           <div className="rounded-lg bg-slate-50 p-3 text-sm">
-            <p className="mb-2 font-medium">This file has {sheets!.sheets.length} sheets. Each selected sheet becomes its own list:</p>
-            {sheets!.sheets.map((s) => (
-              <label key={s.sheetName} className="flex items-center gap-2 py-0.5">
-                <input type="checkbox" className="h-4 w-4 accent-bloom-600" checked={selected.has(s.sheetName)} onChange={(e) => {
-                  const n = new Set(selected);
-                  if (e.target.checked) n.add(s.sheetName);
-                  else n.delete(s.sheetName);
-                  setSelected(n);
-                }} />
-                {s.sheetName} · {s.items.length} SKUs · {s.kindGuess ? KIND_LABEL[s.kindGuess] : 'Excluded (default)'}
-              </label>
-            ))}
+            <p className="mb-2 font-medium">This file has {sheets!.sheets.length} sheets:</p>
+            <div className="space-y-2">
+              {sheets!.sheets.map((s) => {
+                const p = plan[s.sheetName] ?? { include: false, kind: 'excluded' as SkuListKind, target: 'new' };
+                const sameKind = existing.filter((l) => l.kind === p.kind);
+                return (
+                  <div key={s.sheetName} className="rounded-md border border-slate-200 bg-white p-2">
+                    <label className="flex items-center gap-2 font-medium">
+                      <input type="checkbox" className="h-4 w-4 accent-bloom-600" checked={p.include} onChange={(e) => setSheetPlan(s.sheetName, { include: e.target.checked })} />
+                      {s.sheetName} · {s.items.length} SKUs
+                    </label>
+                    {p.include && (
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        <select className="input" aria-label="List type" value={p.kind} onChange={(e) => setSheetPlan(s.sheetName, { kind: e.target.value as SkuListKind, target: 'new' })}>
+                          {(Object.keys(KIND_LABEL) as SkuListKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+                        </select>
+                        <select className="input" aria-label="Save to" value={p.target} onChange={(e) => setSheetPlan(s.sheetName, { target: e.target.value })}>
+                          <option value="new">New list: {listName(s)}</option>
+                          {sameKind.map((l) => <option key={l.id} value={l.id}>New version of: {l.name}</option>)}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
         {input && !multi && <p className="text-sm text-emerald-700">{input.info}</p>}
         {input?.warnings.map((w, i) => <p key={i} className="text-sm text-amber-700">{w}</p>)}
+        {multi && chosen.flatMap((s) => s.warnings.map((w, i) => <p key={`${s.sheetName}${i}`} className="text-sm text-amber-700">{s.sheetName}: {w}</p>))}
       </div>
     </Modal>
   );

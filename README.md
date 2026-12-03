@@ -69,6 +69,7 @@ Fill `.env.local` after step 5. Until then the login page shows
    1. `supabase/migrations/20261203000001_schema.sql` (tables and views)
    2. `supabase/migrations/20261203000002_security.sql` (Row Level Security + private file bucket)
    3. `supabase/migrations/20261203000003_functions.sql` (save-version, Done on Shopify and SKU functions)
+   4. `supabase/migrations/20261203000004_delete.sql` (delete a month or the newest sheet version)
 
    Each should finish with "Success. No rows returned".
 3. Go to **Authentication → Sign In / Providers** (called *Providers* in some versions):
@@ -76,7 +77,7 @@ Fill `.env.local` after step 5. Until then the login page shows
    - turn **off "Allow new users to sign up"** so nobody can create their own account,
    - you can leave "Confirm email" on; users you create yourself are confirmed in step 4.
 
-> If you prefer the CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push` applies the same three migrations.
+> If you prefer the CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push` applies the same four migrations.
 
 ## 4. Create your admin login
 

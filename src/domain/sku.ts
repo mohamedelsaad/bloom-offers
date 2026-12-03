@@ -330,3 +330,13 @@ export function skuLines(items: SkuItem[], field: 'barcode' | 'bloomCode', sep: 
   const vals = items.map((i) => i[field]).filter((v): v is string => Boolean(v));
   return vals.join(sep === 'comma' ? ', ' : '\n');
 }
+
+/**
+ * A workbook with both an INCLUDED and an EXCLUDED tab (e.g. "Bloom Nov-2026 Promo Wave.xlsx").
+ * Returns the two tabs, or null when the file does not have both.
+ */
+export function detectIncludedExcluded(sheets: ParsedSkuSheet[]): { included: ParsedSkuSheet; excluded: ParsedSkuSheet } | null {
+  const included = sheets.find((s) => s.kindGuess === 'included' && s.items.length);
+  const excluded = sheets.find((s) => s.kindGuess === 'excluded' && s.items.length);
+  return included && excluded ? { included, excluded } : null;
+}

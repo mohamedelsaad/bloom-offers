@@ -16,6 +16,13 @@ begin
   end loop;
 end $$;
 
+-- Table and function privileges for signed-in users. Newer Supabase projects no
+-- longer grant these automatically, which shows up as "permission denied".
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
+
 -- History tables are append-only for the app: no updates or deletes from the browser.
 revoke update, delete on public.offer_revisions, public.diff_items, public.execution_events,
   public.sku_items, public.sku_list_versions, public.reminder_log from authenticated;

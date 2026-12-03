@@ -12,7 +12,7 @@ import { CHANGE_LABELS, compareRevisions } from '../domain/diff';
 import { MECHANIC_TYPE_LABELS } from '../domain/mechanic';
 import { REMINDER_TRIGGER_LABELS, reminderFireDate, type ReminderTrigger } from '../domain/reminders';
 import { fmtDate, fmtDateTime, fmtRange } from '../lib/dates';
-import { displayCase } from '../lib/text';
+import { displayCase, meaningfulNote } from '../lib/text';
 import { AlertBadge, ChangeBadge, ChannelBadge, FieldChanges, FlagList, ShopifyState, SkuBadge, StatusBadge } from './badges';
 import { DoneToggle } from './DoneToggle';
 import { Badge, Button, Drawer, ErrorBox, Spinner, useToast } from './ui';
@@ -99,9 +99,9 @@ function OfferDetails({ id }: { id: string }) {
           <dt className="text-slate-500">Brand</dt>
           <dd dir="auto">{displayCase(o.brand_key)}{o.scope && <span className="text-slate-500"> · {o.scope}</span>}</dd>
           <dt className="text-slate-500">Terms</dt>
-          <dd dir="auto">{o.terms || '—'}</dd>
+          <dd dir="auto">{meaningfulNote(o.terms) || '—'}</dd>
           <dt className="text-slate-500">Notes</dt>
-          <dd dir="auto">{o.notes || '—'}</dd>
+          <dd dir="auto" className="whitespace-pre-line" data-testid="drawer-notes">{meaningfulNote(o.notes) || '—'}</dd>
           {o.funding?.length > 0 && (
             <>
               <dt className="text-slate-500">Funding</dt>

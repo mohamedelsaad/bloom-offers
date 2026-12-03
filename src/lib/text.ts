@@ -87,3 +87,9 @@ export function displayCase(s: string): string {
     .replace(/(^|[\s(\-|&/+])([a-z])/g, (_m, p: string, c: string) => p + c.toUpperCase())
     .replace(/\b(Acm|Ogx|Spf|Ha|Uv|Tt|Egp|Mac|Lrp|Bb|Cc)\b/g, (w) => w.toUpperCase());
 }
+
+/** A sheet NOTES / TERMS cell worth showing: not empty and not a placeholder dash. */
+export function meaningfulNote(s: string | null | undefined): string {
+  const t = cleanSpaces(s ?? '');
+  return /^[-–—_.\s]*$/.test(t) ? '' : t;
+}

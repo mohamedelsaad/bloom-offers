@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import type { OfferRow } from '../data/types';
 import { fmtRange } from '../lib/dates';
-import { displayCase } from '../lib/text';
+import { displayCase, meaningfulNote } from '../lib/text';
 import { AlertBadge, ChangeBadge, ChannelBadge, FieldChanges, FlagIcon, ReminderBadge, ShopifyState, SkuBadge, StatusBadge } from './badges';
 import { DoneToggle } from './DoneToggle';
 import { useOfferDrawer } from './OfferDrawer';
@@ -10,12 +10,13 @@ export function OfferTable({ rows, showBrand = true }: { rows: OfferRow[]; showB
   const { open } = useOfferDrawer();
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[860px] border-separate border-spacing-0">
+      <table className="w-full min-w-[1000px] border-separate border-spacing-0">
         <thead>
           <tr>
             <th className="th w-10" title="Done on Shopify">✔</th>
             {showBrand && <th className="th">Offer</th>}
             <th className="th">Mechanic</th>
+            <th className="th">Notes</th>
             <th className="th">Dates</th>
             <th className="th">Channel</th>
             <th className="th">Shopify</th>
@@ -44,6 +45,11 @@ export function OfferTable({ rows, showBrand = true }: { rows: OfferRow[]; showB
                   <span className="line-clamp-2 whitespace-pre-line" dir="auto">{o.mechanic_label}</span>
                   <FlagIcon flags={o.flags} />
                 </div>
+              </td>
+              <td className="td max-w-[240px]" data-testid="offer-notes">
+                {meaningfulNote(o.notes) && (
+                  <span className="line-clamp-2 text-xs text-slate-600" dir="auto" title={meaningfulNote(o.notes)}>{meaningfulNote(o.notes)}</span>
+                )}
               </td>
               <td className="td whitespace-nowrap tabular-nums">{fmtRange(o.start_date, o.end_date)}</td>
               <td className="td"><ChannelBadge o={o} /></td>

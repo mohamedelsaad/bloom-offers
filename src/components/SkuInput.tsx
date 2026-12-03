@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from 'react';
+import { useEffect, useState, type DragEvent } from 'react';
 import { FileUp } from 'lucide-react';
 import { parsePastedSkus, parseSkuWorkbook, type ParsedSkuSheet, type SkuItem } from '../domain/sku';
 import { Button, Tabs } from './ui';
@@ -12,8 +12,10 @@ export interface SkuInputResult {
 }
 
 /** Lets the user upload an Excel / CSV (Bloom list or Shopify export) or paste codes. */
-export function SkuInput({ onReady, hint, allowMultiSheet, onSheets }: {
+export function SkuInput({ onReady, hint, allowMultiSheet, onSheets, initialFile }: {
   onReady: (r: SkuInputResult | null) => void;
+  /** A file dropped elsewhere (e.g. on the SKU lists page) to read straight away. */
+  initialFile?: File | null;
   hint?: string;
   allowMultiSheet?: boolean;
   onSheets?: (sheets: ParsedSkuSheet[], fileName: string) => void;
@@ -38,6 +40,12 @@ export function SkuInput({ onReady, hint, allowMultiSheet, onSheets }: {
     setMode('file');
     onFile(f);
   };
+
+  useEffect(() => {
+    if (initialFile) onFile(initialFile);
+    // Only the file given when the input first appears is read automatically.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function onFile(f: File) {
     setError(null);

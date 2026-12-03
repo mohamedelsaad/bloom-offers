@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { diffSkuLists, normalizeBarcode, parsePastedSkus, parseSkuWorkbook, reconcileCollection, skuLines, type SkuItem } from '../src/domain/sku';
+import { detectIncludedExcluded, diffSkuLists, normalizeBarcode, parsePastedSkus, parseSkuWorkbook, reconcileCollection, skuLines, type SkuItem } from '../src/domain/sku';
 import { WAVE, hasSample, samplePath } from './helpers';
 
 const it1 = (code: string, barcode: string, name = ''): SkuItem => ({ bloomCode: code, barcode, name, brand: null });
@@ -37,6 +37,23 @@ describe.runIf(hasSample(WAVE))('Promo Wave workbook', () => {
     expect(exc.items).toHaveLength(42);
     expect(exc.items[0]).toEqual({ bloomCode: '14537', barcode: '3337875546430', name: 'ANTHELIOS Gel Cream 50ml', brand: null });
     expect(exc.items.at(-1)!.name).toBe('Densi Range Kit, 25% Off');
+  });
+
+  it('detects the INCLUDED + EXCLUDED pair for a one-click import', () => {
+    const pair = detectIncludedExcluded(parseSkuWorkbook(new Uint8Array(readFileSync(samplePath(WAVE))), WAVE));
+    expect(pair?.included.sheetName).toBe('INCLUDED');
+    expect(pair?.excluded.sheetName).toBe('EXCLUDED');
+  });
+});
+
+describe('INCLUDED / EXCLUDED detection', () => {
+  const sheet = (sheetName: string, kindGuess: 'included' | 'excluded' | null, n = 1) => ({
+    sheetName, kindGuess, items: Array.from({ length: n }, (_, i) => it1(String(i + 1), '')), skipped: 0, duplicates: 0, warnings: [], source: 'bloom' as const,
+  });
+  it('needs both tabs with SKUs', () => {
+    expect(detectIncludedExcluded([sheet('INCLUDED', 'included')])).toBeNull();
+    expect(detectIncludedExcluded([sheet('INCLUDED', 'included'), sheet('EXCLUDED', 'excluded', 0)])).toBeNull();
+    expect(detectIncludedExcluded([sheet('Sheet1', null), sheet('Excluded items', 'excluded'), sheet('Included', 'included')])?.excluded.sheetName).toBe('Excluded items');
   });
 });
 
